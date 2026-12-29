@@ -117,6 +117,7 @@ pub static PROPS: LazyLock<Vec<Prop>> = LazyLock::new(|| {
         p("a", "text-decoration", "a.underline", Underline, B(false), B(false)),
         p("a", "text-decoration-color", "a.underline-color", Color, Inherit, Inherit),
         p("a:hover", "color", "a.hover", Color, Tok("link_hover"), Tok("link_hover")),
+        p(".mention-doc", "font-weight", "mention-doc.weight", Weight, N(500.), N(500.)),
         p("code", "color", "code.color", Color, Inherit, Inherit),
         p("code", "background-color", "code.bg", Color, Tok("code_chip"), Like("bg_overlay")),
         p("code", "border-color", "code.border", Color, Tok("code_chip_border"), Like("line_border")),
@@ -860,7 +861,7 @@ fn parse_with_fonts<'a>(css: &str, fonts: &mut dyn FnMut() -> &'a [String]) -> R
     };
     for (p, v) in &raw {
         let el = p.key.split('.').next().unwrap_or("");
-        let em = match el { "page" | "p" | "list" | "quote" | "task" | "code" | "callout" | "hr" | "strong" | "em" | "a" | "done" | "bullet" | "number" | "selection" | "th" => body, e => size_of(e) };
+        let em = match el { "page" | "p" | "list" | "quote" | "task" | "code" | "callout" | "hr" | "strong" | "em" | "a" | "mention-doc" | "done" | "bullet" | "number" | "selection" | "th" => body, e => size_of(e) };
         let unitless = (p.prop == "line-height").then_some(em);
         let val = match p.kind {
             Kind::Len => parse_len(v, if p.prop == "font-size" { body } else { em }, unitless).filter(|n| (0. ..2000.).contains(n)).map(Val::N),
@@ -1254,6 +1255,21 @@ mod tests {
         }
         // The feishu chip keeps its own default padding and radius.
         assert_eq!((Style::plain(true).num("code.pad"), Style::plain(true).num("code.radius")), (2., 4.));
+    }
+
+    /// #868: `@文档` mention weight defaults to 500 on either base and accepts theme overrides.
+    #[test]
+    fn mention_doc_weight_on_either_base() {
+        for base in ["craft", "feishu"] {
+            let plain = parse(&format!(":root {{ --theme-base: {base}; }}"), &[]).unwrap().0;
+            assert_eq!(plain.num("mention-doc.weight"), 500., "{base}");
+            for (val, expected) in [("400", 400.), ("normal", 400.), ("600", 600.)] {
+                let css = format!(":root {{ --theme-base: {base}; }} .mention-doc {{ font-weight: {val}; }}");
+                let (st, _, warn) = parse(&css, &[]).unwrap();
+                assert!(warn.is_empty(), "{base} {val}: {warn:?}");
+                assert_eq!(st.num("mention-doc.weight"), expected, "{base} {val}");
+            }
+        }
     }
 
     /// The feishu base only supplies defaults: a theme's callout fills and borders, callout
